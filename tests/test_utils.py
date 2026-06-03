@@ -135,3 +135,36 @@ def test_export_creates_output_dir(tmp_path):
     subdir = tmp_path / "new_dir"
     export_captions([cap("a")], "txt", subdir)
     assert subdir.exists()
+
+
+from utils import compute_metrics
+
+
+def test_compute_metrics_returns_all_four_keys():
+    scores = compute_metrics(["a cat sits on a mat"], "a cat sits on a mat")
+    assert set(scores.keys()) == {"bleu4", "rouge_l", "meteor", "cider"}
+
+
+def test_compute_metrics_perfect_match_is_high():
+    scores = compute_metrics(["a cat sits on a mat"], "a cat sits on a mat")
+    assert scores["bleu4"] > 0.5
+    assert scores["rouge_l"] > 0.5
+    assert scores["meteor"] > 0.5
+    assert scores["cider"] > 0.5
+
+
+def test_compute_metrics_no_overlap_is_low():
+    scores = compute_metrics(["xyz foo bar"], "cat dog bird fish")
+    assert scores["bleu4"] < 0.3
+    assert scores["rouge_l"] < 0.3
+
+
+def test_compute_metrics_empty_hypotheses():
+    scores = compute_metrics([], "a cat")
+    assert all(v == 0.0 for v in scores.values())
+
+
+def test_compute_metrics_multiple_hypotheses():
+    hyps = ["a cat on a mat", "a dog in the park"]
+    scores = compute_metrics(hyps, "a cat on a mat")
+    assert all(isinstance(v, float) for v in scores.values())

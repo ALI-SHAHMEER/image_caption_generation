@@ -86,3 +86,89 @@ def export_captions(
 
     logger.info(f"Captions exported to {path}")
     return path
+
+
+def _ensure_nltk_data() -> None:
+    import nltk
+    for resource, path in [
+        ("wordnet", "corpora/wordnet"),
+        ("omw-1.4", "corpora/omw-1.4"),
+    ]:
+        try:
+            nltk.data.find(path)
+        except LookupError:
+            nltk.download(resource, quiet=True)
+
+
+def _cider_score(hypotheses: list[str], reference: str) -> float:
+    import numpy as np
+
+    all_docs = hypotheses + [reference]
+    vocab = list({w for doc in all_docs for w in doc.lower().split()})
+    if not vocab:
+        return 0.0
+
+    word_index = {w: i for i, w in enumerate(vocab)}
+    n = len(all_docs)
+
+    def tf_idf(doc: str):
+        tokens = doc.lower().split()
+        vec = np.zeros(len(vocab))
+        for t in tokens:
+            if t in word_index:
+                vec[word_index[t]] += 1
+        total = vec.sum()
+        if total > 0:
+            vec /= total
+        for w, i in word_index.items():
+            df = sum(1 for d in all_docs if w in d.lower().split())
+            vec[i] *= math.log(n / (1 + df))
+        return vec
+
+    ref_vec = tf_idf(reference)
+    hyp_vecs = [tf_idf(h) for h in hypotheses]
+
+    def cosine(a, b):
+        denom = np.linalg.norm(a) * np.linalg.norm(b)
+        return float(np.dot(a, b) / denom) if denom > 0 else 0.0
+
+    sims = [cosine(v, ref_vec) for v in hyp_vecs]
+    return sum(sims) / len(sims) if sims else 0.0
+
+
+def compute_metrics(hypotheses: list[str], reference: str) -> dict[str, float]:
+    from nltk.translate.bleu_score import sentence_bleu, SmoothingFunction
+    from nltk.translate.meteor_score import meteor_score
+    from rouge_score import rouge_scorer as rs
+
+    if not hypotheses:
+        return {"bleu4": 0.0, "rouge_l": 0.0, "meteor": 0.0, "cider": 0.0}
+
+    _ensure_nltk_data()
+
+    ref_tokens = reference.lower().split()
+    smoother = SmoothingFunction().method1
+
+    bleu_scores = [
+        sentence_bleu([ref_tokens], h.lower().split(), smoothing_function=smoother)
+        for h in hypotheses
+    ]
+    bleu4 = sum(bleu_scores) / len(bleu_scores)
+
+    scorer = rs.RougeScorer(["rougeL"], use_stemmer=True)
+    rouge_scores = [scorer.score(reference, h)["rougeL"].fmeasure for h in hypotheses]
+    rouge_l = sum(rouge_scores) / len(rouge_scores)
+
+    meteor_scores = [
+        meteor_score([ref_tokens], h.lower().split()) for h in hypotheses
+    ]
+    meteor = sum(meteor_scores) / len(meteor_scores)
+
+    cider = _cider_score(hypotheses, reference)
+
+    return {
+        "bleu4": round(bleu4, 4),
+        "rouge_l": round(rouge_l, 4),
+        "meteor": round(meteor, 4),
+        "cider": round(cider, 4),
+    }
