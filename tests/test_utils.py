@@ -81,3 +81,57 @@ def test_rank_single_caption():
 
 def test_rank_empty_list():
     assert rank_captions([]) == []
+
+
+# --- export_captions ---
+
+from pathlib import Path
+from utils import export_captions
+import json
+import csv as csv_mod
+
+
+def test_export_txt(tmp_path):
+    caps = [cap("a cat", 0.9), cap("a dog", 0.8)]
+    path = export_captions(caps, "txt", tmp_path)
+    content = path.read_text()
+    assert "Caption 1: a cat" in content
+    assert "Caption 2: a dog" in content
+
+
+def test_export_txt_uses_refined_text_when_present(tmp_path):
+    caps = [CaptionResult(text="a cat", score=0.9, strategy="beam", refined_text="A cat rests.")]
+    path = export_captions(caps, "txt", tmp_path)
+    assert "A cat rests." in path.read_text()
+
+
+def test_export_csv_has_correct_columns(tmp_path):
+    caps = [cap("a cat", 0.9), cap("a dog", 0.8)]
+    path = export_captions(caps, "csv", tmp_path)
+    with open(path) as f:
+        reader = csv_mod.DictReader(f)
+        rows = list(reader)
+    assert rows[0]["text"] == "a cat"
+    assert rows[1]["text"] == "a dog"
+    assert "strategy" in rows[0]
+    assert "score" in rows[0]
+
+
+def test_export_json_structure(tmp_path):
+    caps = [cap("a cat", 0.9)]
+    path = export_captions(caps, "json", tmp_path)
+    data = json.loads(path.read_text())
+    assert data[0]["text"] == "a cat"
+    assert data[0]["score"] == 0.9
+    assert data[0]["strategy"] == "beam"
+
+
+def test_export_invalid_format_raises(tmp_path):
+    with pytest.raises(ValueError, match="Unknown export format"):
+        export_captions([cap("a")], "xml", tmp_path)
+
+
+def test_export_creates_output_dir(tmp_path):
+    subdir = tmp_path / "new_dir"
+    export_captions([cap("a")], "txt", subdir)
+    assert subdir.exists()
