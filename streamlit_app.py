@@ -108,7 +108,7 @@ with col_caps:
             text = cap.refined_text or cap.text
             normalized = min(1.0, max(0.0, (cap.score + 5.0) / 5.0))
             with st.container(border=True):
-                st.markdown(f"**Caption {i}** `[{cap.strategy}]`")
+                st.markdown(f"**Caption {i}**")
                 st.write(text)
                 st.progress(normalized, text=f"confidence: {cap.score:.3f}")
 

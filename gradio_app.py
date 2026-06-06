@@ -30,7 +30,7 @@ def _generate(image, use_refine: bool):
         labels = []
         for cap in captions:
             text = cap.refined_text or cap.text
-            labels.append(f"[{cap.strategy}] {text}")
+            labels.append(text)
 
         while len(labels) < 5:
             labels.append("")
